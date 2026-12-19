@@ -1665,11 +1665,14 @@
     }
 
     function supaHeaders(extra) {
-      return Object.assign({
+      const h = {
         'apikey': SUPABASE_KEY,
-        'Authorization': 'Bearer ' + SUPABASE_KEY,
         'Content-Type': 'application/json'
-      }, extra || {});
+      };
+      if (SUPABASE_KEY && !SUPABASE_KEY.startsWith('sb_')) {
+        h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+      }
+      return Object.assign(h, extra || {});
     }
 
     async function supaFetch(table, query) {
@@ -1742,6 +1745,8 @@
       } catch (e) {
         supaReady = false;
         setSyncStatus('offline', 'Local');
+        const stEl = document.getElementById('sync-status');
+        if (stEl) stEl.title = 'Sem sincronização: ' + (e && e.message ? e.message : 'erro de rede');
       } finally {
         supaSyncBusy = false;
       }
