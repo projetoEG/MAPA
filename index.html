@@ -982,7 +982,7 @@
           <h1 id="page-title" class="page-title">Painel</h1>
         </div>
         <div class="topbar-right">
-          <span id="sync-status" class="sync-pill" title="Status da sincronização na nuvem"><span class="sync-dot"></span><span id="sync-status-txt">Conectando</span></span>
+          <button type="button" id="sync-status" class="sync-pill" title="Toque para testar conexão" style="cursor:pointer;"><span class="sync-dot"></span><span id="sync-status-txt">Conectando</span></button>
           <button id="btn-nova-top" type="button" class="btn btn-primary"></button>
           <button id="btn-logout-top" type="button" class="icon-btn" title="Sair" aria-label="Sair"></button>
         </div>
@@ -1655,6 +1655,7 @@
     const SUPA_USERS = 'mapa_usuarios';
     let supaReady = false;
     let supaSyncBusy = false;
+    let lastSupaErr = '';
 
     function setSyncStatus(mode, label) {
       const el = document.getElementById('sync-status');
@@ -1681,7 +1682,11 @@
         headers: supaHeaders(),
         cache: 'no-store'
       });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        let msg = 'HTTP ' + res.status;
+        try { const t = await res.text(); if (t) msg += ': ' + t.slice(0, 120); } catch (e) {}
+        throw new Error(msg);
+      }
       return await res.json();
     }
 
@@ -1695,7 +1700,11 @@
         headers: supaHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        let msg = 'HTTP ' + res.status;
+        try { const t = await res.text(); if (t) msg += ': ' + t.slice(0, 120); } catch (e) {}
+        throw new Error(msg);
+      }
     }
 
     async function supaDeleteOne(table, id) {
@@ -1734,6 +1743,7 @@
         }
 
         supaReady = true;
+        lastSupaErr = '';
         setSyncStatus('online', 'Online');
         if (state.currentUser) {
           updateAuthUI();
@@ -1744,9 +1754,10 @@
         }
       } catch (e) {
         supaReady = false;
+        lastSupaErr = (e && e.message) ? e.message : 'erro de rede';
         setSyncStatus('offline', 'Local');
         const stEl = document.getElementById('sync-status');
-        if (stEl) stEl.title = 'Sem sincronização: ' + (e && e.message ? e.message : 'erro de rede');
+        if (stEl) stEl.title = 'Sem sincronização: ' + lastSupaErr;
       } finally {
         supaSyncBusy = false;
       }
@@ -4427,6 +4438,14 @@
       }
       updateAuthUI();
       switchTab('painel');
+      const syncBtn = document.getElementById('sync-status');
+      if (syncBtn) syncBtn.addEventListener('click', function() {
+        setSyncStatus('', 'Testando');
+        syncFromCloud(true).then(function() {
+          if (supaReady) showToast('Conectado ao Supabase!', 'success');
+          else alert('Erro de conexão com Supabase:\n' + (lastSupaErr || 'Verifique internet ou SQL.'));
+        });
+      });
       syncFromCloud(true);
       setInterval(function() {
         if (!document.hidden) syncFromCloud(false);
