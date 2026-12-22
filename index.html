@@ -617,6 +617,58 @@
     .rel-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .rel-controls .rel-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .rel-controls .select { min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text); background-color: #fff; }
+    #tipo-falha-um-pills .tap-pill.active-vazamento {
+      background: #fef2f2;
+      border-color: #dc2626;
+      color: #b91c1c;
+      font-weight: 800;
+    }
+    #tipo-falha-um-pills .tap-pill.active-falha {
+      background: #fffbeb;
+      border-color: #d97706;
+      color: #b45309;
+      font-weight: 800;
+    }
+    .rel-layout-note {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px dashed var(--border-strong, #cbd5e1);
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+    }
+    .rel-layout-note.is-including {
+      background: #fefce8;
+      border-color: #eab308;
+      color: #854d0e;
+    }
+    .btn-layout-toggle {
+      appearance: none;
+      border: 1px solid var(--border, #cbd5e1);
+      background: #fff;
+      color: var(--text, #0f172a);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    .btn-layout-toggle:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .rel-layout-note.is-including .btn-layout-toggle {
+      border-color: #ca8a04;
+      color: #854d0e;
+    }
     .rel-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     @media (min-width: 768px) { .rel-kpis { grid-template-columns: repeat(4, 1fr); gap: 10px; } }
     .rel-kpi {
@@ -1172,6 +1224,19 @@
                   </div>
                 </div>
 
+                <!-- Submenu dinâmico: Parada de bico ou módulo UM25/UM50 (Vazamento ou Falha) -->
+                <div id="wrap-tipo-falha-um" class="meta-box hidden">
+                  <div class="meta-top">
+                    <span class="meta-title" id="tipo-falha-um-title">Tipo de ocorrência *</span>
+                    <span class="meta-spec" id="tipo-falha-um-badge">UM25/UM50</span>
+                  </div>
+                  <div class="tap-grid-4" id="tipo-falha-um-pills" style="grid-template-columns:repeat(2,1fr);">
+                    <button type="button" class="tap-pill" data-tipo-um="Vazamento">Vazamento</button>
+                    <button type="button" class="tap-pill" data-tipo-um="Falha">Falha</button>
+                  </div>
+                  <input type="hidden" id="input-tipo-falha-um" value="" />
+                </div>
+
                 <!-- Área dinâmica (Arraste/Fita lateral ou Aplicação spray OP/DR) -->
                 <div id="aplicador-meta-box" class="meta-box hidden">
                   <div class="meta-top">
@@ -1383,6 +1448,10 @@
                     <option value="Máquina 07">Máquina 07</option>
                   </select>
                 </div>
+              </div>
+              <div class="rel-layout-note" id="rel-layout-note">
+                <span id="rel-layout-note-txt">Trocas de layout (programadas) ocultas deste relatório.</span>
+                <button type="button" id="btn-rel-toggle-layout" class="btn-layout-toggle">Incluir</button>
               </div>
             </div>
 
@@ -1813,8 +1882,8 @@
           'Sensor de Temperatura / PT100'
         ],
         motivos: [
-          'Módulo travado',
-          'Bico obstruído',
+          'Módulo',
+          'Bico',
           'Mangueira obstruída',
           'Filtro cabeçote obstruído',
           'Filtro do coleiro obstruído',
@@ -1831,7 +1900,6 @@
           'Troca de layout (espalmador)'
         ],
         motivosArraste: [
-          'Módulo travado',
           'Mangueira obstruída',
           'Filtro cabeçote obstruído',
           'Filtro do coleiro obstruído',
@@ -1847,8 +1915,8 @@
           'Troca de layout'
         ],
         motivosModulo: [
-          'Módulo travado',
-          'Bico obstruído',
+          'Módulo',
+          'Bico',
           'Mangueira obstruída',
           'Filtro cabeçote obstruído',
           'Filtro do coleiro obstruído',
@@ -2224,6 +2292,7 @@
       filters: { setor: 'Todos', linha: 'Todas', turno: 'Todos', mes: '', search: '' },
       maqSetor: 'Hotmelt',
       relSetor: 'Todos',
+      relIncluirTrocaLayout: false,
       recentVisible: true,
       detailTargetId: null,
       deleteTargetId: null,
@@ -3142,6 +3211,7 @@
       }
       syncLadoPills();
       syncTrocaLayoutUI();
+      syncTipoFalhaUMUI();
       updateFormResumo();
     }
 
@@ -3297,6 +3367,82 @@
       if (prevPara && cfg.opcoes.indexOf(prevPara) !== -1) paraEl.value = prevPara;
     }
 
+    function getAplicadorModeloUM() {
+      const setor = document.getElementById('input-setor').value;
+      const linha = document.getElementById('input-linha').value;
+      const eq = document.getElementById('input-equipamento').value;
+      if (setor !== 'Hotmelt') return '';
+      const cfg = getAplicadorConfig(linha, setor, eq);
+      if (!cfg) return '';
+      const modUp = String(cfg.modeloModulo || '').toUpperCase().replace(/\s+/g, '');
+      if (modUp.indexOf('UM25') !== -1) return 'UM25';
+      if (modUp.indexOf('UM50') !== -1) return 'UM50';
+      return '';
+    }
+
+    function parseMotivoUM(mot) {
+      const s = String(mot || '').trim();
+      if (s === 'Módulo' || s === 'Parada de módulo') return { alvo: 'Módulo', base: 'Módulo', tipo: '' };
+      if (s === 'Bico' || s === 'Parada de bico') return { alvo: 'Bico', base: 'Bico', tipo: '' };
+      const m = s.match(/^(Módulo|Bico)\s+(UM25|UM50)\s*[–-]\s*(Vazamento|Falha)$/i);
+      if (m) {
+        const alvo = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+        const base = alvo === 'Bico' ? 'Bico' : 'Módulo';
+        const tipo = m[3].charAt(0).toUpperCase() + m[3].slice(1).toLowerCase();
+        return { alvo: alvo, base: base, modelo: m[2].toUpperCase(), tipo: tipo };
+      }
+      return null;
+    }
+
+    function syncTipoFalhaUMPills() {
+      const val = document.getElementById('input-tipo-falha-um') ? document.getElementById('input-tipo-falha-um').value : '';
+      document.querySelectorAll('#tipo-falha-um-pills .tap-pill').forEach(function(btn) {
+        const t = btn.dataset.tipoUm;
+        btn.classList.remove('active-vazamento', 'active-falha');
+        if (t === val) {
+          btn.classList.add(t === 'Vazamento' ? 'active-vazamento' : 'active-falha');
+        }
+      });
+    }
+
+    function syncTipoFalhaUMUI(preselectTipo) {
+      const wrap = document.getElementById('wrap-tipo-falha-um');
+      const hiddenEl = document.getElementById('input-tipo-falha-um');
+      if (!wrap || !hiddenEl) return;
+      const setor = document.getElementById('input-setor').value;
+      const mot = document.getElementById('input-motivo').value;
+      const parsed = parseMotivoUM(mot);
+      const modeloUM = getAplicadorModeloUM();
+      if (setor !== 'Hotmelt' || !parsed || !modeloUM) {
+        wrap.classList.add('hidden');
+        hiddenEl.value = '';
+        syncTipoFalhaUMPills();
+        return;
+      }
+      wrap.classList.remove('hidden');
+      const titleEl = document.getElementById('tipo-falha-um-title');
+      const badgeEl = document.getElementById('tipo-falha-um-badge');
+      if (titleEl) titleEl.textContent = parsed.alvo + ' — Vazamento ou Falha? *';
+      if (badgeEl) badgeEl.textContent = modeloUM;
+      if (preselectTipo === 'Vazamento' || preselectTipo === 'Falha') {
+        hiddenEl.value = preselectTipo;
+      } else if (hiddenEl.value !== 'Vazamento' && hiddenEl.value !== 'Falha') {
+        hiddenEl.value = '';
+      }
+      syncTipoFalhaUMPills();
+    }
+
+    function getMotivoUMFormatado() {
+      const mot = document.getElementById('input-motivo').value;
+      const parsed = parseMotivoUM(mot);
+      const modeloUM = getAplicadorModeloUM();
+      const tipo = document.getElementById('input-tipo-falha-um') ? document.getElementById('input-tipo-falha-um').value : '';
+      if (parsed && modeloUM && tipo) {
+        return parsed.alvo + ' ' + modeloUM + ' – ' + tipo;
+      }
+      return mot;
+    }
+
     function updateFormResumo() {
       const el = document.getElementById('form-resumo');
       if (!el) return;
@@ -3318,7 +3464,7 @@
       if (mods.length) extra.push(mods.join(', '));
       if (bicos.length) extra.push(bicos.join(', '));
       const eqShow = setor === 'Elétrica' ? (document.getElementById('input-eq-ele').value.trim()) : eq;
-      const motShow = setor === 'Elétrica' ? (document.getElementById('input-mot-ele').value.trim()) : mot;
+      const motShow = setor === 'Elétrica' ? (document.getElementById('input-mot-ele').value.trim()) : getMotivoUMFormatado();
       el.innerHTML = 'Resumo: <strong>' + esc(maq) + '</strong>' +
         (eqShow ? ' • ' + esc(eqShow) : '') +
         (extra.length ? ' (' + esc(extra.join(' • ')) + ')' : '') +
@@ -3373,8 +3519,10 @@
       setSetor(p.setor);
       const mods = Array.isArray(p.modulos) ? p.modulos : (p.modulo ? [p.modulo] : []);
       const bicos = Array.isArray(p.bicos) ? p.bicos : (p.bico ? [p.bico] : []);
-      populateFormSelects(p.setor, p.equipamento, p.motivo, p.lado || '', mods, bicos);
+      const parsedUM = p.setor === 'Hotmelt' ? parseMotivoUM(p.motivo) : null;
+      populateFormSelects(p.setor, p.equipamento, parsedUM ? parsedUM.base : p.motivo, p.lado || '', mods, bicos);
       syncTrocaLayoutUI(p.layoutDe || '', p.layoutPara || '');
+      syncTipoFalhaUMUI(parsedUM ? (parsedUM.tipo || p.tipoFalhaUM || '') : '');
       setTurnoPill(p.turno);
       updateFormResumo();
       document.getElementById('input-operador').value = p.operador || '';
@@ -3668,14 +3816,20 @@
       return mesEl.value;
     }
 
-    function getRelatorioBaseRows() {
+    function isParadaTrocaLayout(p) {
+      return String((p && p.motivo) || '').toLowerCase().indexOf('troca de layout') !== -1;
+    }
+
+    function getRelatorioBaseRows(includeLayoutOverride) {
       const mesEl = document.getElementById('rel-mes');
       const mes = mesEl && mesEl.value ? mesEl.value : syncRelMesOptions();
       const linha = document.getElementById('rel-linha') ? document.getElementById('rel-linha').value : 'Todas';
+      const incluirLayout = !!includeLayoutOverride || !!state.relIncluirTrocaLayout;
       return state.paradas.filter(function(p) {
         const matchMes = !mes || mes === 'Todos' || (p.data || '').slice(0, 7) === mes;
         const matchLinha = linha === 'Todas' || p.linha === linha;
-        return matchMes && matchLinha;
+        const matchLayout = incluirLayout || !isParadaTrocaLayout(p);
+        return matchMes && matchLinha && matchLayout;
       });
     }
 
@@ -3734,6 +3888,30 @@
       syncRelSetorPills();
       const mes = syncRelMesOptions();
       const curSetor = state.relSetor || 'Todos';
+      const allPeriodRows = getRelatorioBaseRows(true);
+      const hiddenLayoutRows = allPeriodRows.filter(function(p) {
+        const matchSetor = curSetor === 'Todos' || p.setor === curSetor;
+        return matchSetor && isParadaTrocaLayout(p);
+      });
+      const layoutNoteEl = document.getElementById('rel-layout-note');
+      const layoutTxtEl = document.getElementById('rel-layout-note-txt');
+      const layoutBtnEl = document.getElementById('btn-rel-toggle-layout');
+      if (layoutNoteEl && layoutTxtEl && layoutBtnEl) {
+        const nLay = hiddenLayoutRows.length;
+        layoutNoteEl.classList.toggle('is-including', !!state.relIncluirTrocaLayout);
+        if (state.relIncluirTrocaLayout) {
+          layoutTxtEl.textContent = nLay > 0
+            ? ('Exibindo ' + nLay + (nLay === 1 ? ' troca de layout (programada)' : ' trocas de layout (programadas)') + ' neste relatório.')
+            : 'Incluindo trocas de layout (nenhuma no período).';
+          layoutBtnEl.textContent = 'Ocultar';
+        } else {
+          layoutTxtEl.textContent = nLay > 0
+            ? (nLay + (nLay === 1 ? ' troca de layout (programada) oculta' : ' trocas de layout (programadas) ocultas') + ' deste relatório.')
+            : 'Trocas de layout (programadas) ocultas deste relatório.';
+          layoutBtnEl.textContent = 'Incluir';
+        }
+      }
+
       const baseRows = getRelatorioBaseRows();
       const rows = baseRows.filter(function(p) {
         return curSetor === 'Todos' || p.setor === curSetor;
@@ -3874,7 +4052,8 @@
       const setorTitle = curSetor === 'Todos' ? 'Geral (Elétrica + Hotmelt)' : curSetor;
       const appLbl = curSetor === 'Elétrica' ? 'Equipamentos mais afetados' : (curSetor === 'Hotmelt' ? 'Aplicadores críticos' : 'Aplicadores / Equipamentos');
       const mesFmt = /^\d{4}-\d{2}$/.test(mes) ? mes.split('-').reverse().join('/') : 'Geral';
-      let txt = 'Resumo Mensal ' + setorTitle + ' (' + mesFmt + ')' + (linha !== 'Todas' ? ' • ' + linha : '') + '\n';
+      const layoutTag = state.relIncluirTrocaLayout ? ' • com trocas de layout' : ' • sem trocas de layout';
+      let txt = 'Resumo Mensal ' + setorTitle + ' (' + mesFmt + ')' + (linha !== 'Todas' ? ' • ' + linha : '') + layoutTag + '\n';
       txt += 'Total: ' + rows.length + ' paradas | Tempo total: ' + formatTempoRelatorio(totalMin) + ' | Média: ' + formatTempoRelatorio(Math.round(totalMin / rows.length)) + '/parada\n\n';
       txt += 'Máquinas mais afetadas:\n' + byMaq.map(function(i) { return '• ' + i.label + ': ' + i.count + ' (' + formatTempoRelatorio(i.minutos) + ')'; }).join('\n') + '\n\n';
       txt += appLbl + ':\n' + byApp.map(function(i) { return '• ' + i.label + ': ' + i.count + ' (' + formatTempoRelatorio(i.minutos) + ')'; }).join('\n') + '\n\n';
@@ -3895,7 +4074,7 @@
       const linha = document.getElementById('rel-linha').value || 'Todas';
       const setorSlug = curSetor !== 'Todos' ? '_' + curSetor.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : '';
       const label = (mes || 'Geral') + setorSlug + (linha !== 'Todas' ? '_' + linha.replace(/[^a-zA-Z0-9]+/g, '') : '');
-      const desc = (mes && mes !== 'Todos' ? 'Mês ' + mes.split('-').reverse().join('/') : 'Geral') + (curSetor !== 'Todos' ? ' • ' + curSetor : '') + (linha !== 'Todas' ? ' • ' + linha : '');
+      const desc = (mes && mes !== 'Todos' ? 'Mês ' + mes.split('-').reverse().join('/') : 'Geral') + (curSetor !== 'Todos' ? ' • ' + curSetor : '') + (linha !== 'Todas' ? ' • ' + linha : '') + (state.relIncluirTrocaLayout ? '' : ' • sem trocas de layout');
       downloadExcelWorkbook(rows, label, desc);
     }
 
@@ -4065,6 +4244,13 @@
       document.getElementById('rel-linha').addEventListener('change', renderRelatorioMensal);
       document.getElementById('btn-rel-copiar').addEventListener('click', copyRelatorioMensal);
       document.getElementById('btn-rel-csv').addEventListener('click', exportRelatorioCSV);
+      const btnToggleLay = document.getElementById('btn-rel-toggle-layout');
+      if (btnToggleLay) {
+        btnToggleLay.addEventListener('click', function() {
+          state.relIncluirTrocaLayout = !state.relIncluirTrocaLayout;
+          renderRelatorioMensal();
+        });
+      }
       document.getElementById('btn-usuarios-voltar').addEventListener('click', function() { switchTab('painel'); });
       document.getElementById('btn-cancelar-user-edit').addEventListener('click', resetUserForm);
 
@@ -4174,7 +4360,16 @@
       document.getElementById('input-equipamento').addEventListener('change', function() {
         updateAplicadorMeta();
       });
-      document.getElementById('input-motivo').addEventListener('change', function() { syncTrocaLayoutUI(); updateFormResumo(); });
+      document.getElementById('input-motivo').addEventListener('change', function() { syncTrocaLayoutUI(); syncTipoFalhaUMUI(); updateFormResumo(); });
+      document.querySelectorAll('#tipo-falha-um-pills .tap-pill').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          const hiddenEl = document.getElementById('input-tipo-falha-um');
+          if (!hiddenEl) return;
+          hiddenEl.value = this.dataset.tipoUm || '';
+          syncTipoFalhaUMPills();
+          updateFormResumo();
+        });
+      });
       document.getElementById('input-layout-de').addEventListener('change', function() {
         const paraEl = document.getElementById('input-layout-para');
         const cfg = getTrocaLayoutConfig(
@@ -4290,9 +4485,17 @@
         const eqSub = setorSub === 'Elétrica'
           ? document.getElementById('input-eq-ele').value.trim()
           : document.getElementById('input-equipamento').value;
+        const wrapUMSub = document.getElementById('wrap-tipo-falha-um');
+        const tipoUMSub = wrapUMSub && !wrapUMSub.classList.contains('hidden')
+          ? (document.getElementById('input-tipo-falha-um').value || '')
+          : '';
+        if (wrapUMSub && !wrapUMSub.classList.contains('hidden') && !tipoUMSub) {
+          showToast('Selecione se a parada foi Vazamento ou Falha.', 'error');
+          return;
+        }
         const motSub = setorSub === 'Elétrica'
           ? document.getElementById('input-mot-ele').value.trim()
-          : document.getElementById('input-motivo').value;
+          : getMotivoUMFormatado();
         if (setorSub === 'Elétrica') {
           if (!eqSub) {
             showToast('Preencha o Equipamento / Local da Elétrica.', 'error');
@@ -4324,6 +4527,7 @@
           modulos: Array.from(document.querySelectorAll('input[name="sel-modulos"]:checked')).map(function(el) { return el.value; }),
           bicos: Array.from(document.querySelectorAll('input[name="sel-bicos"]:checked')).map(function(el) { return el.value; }),
           motivo: motSub,
+          tipoFalhaUM: tipoUMSub,
           operador: document.getElementById('input-operador').value.trim(),
           data: dataVal,
           horaInicio: hIni,
